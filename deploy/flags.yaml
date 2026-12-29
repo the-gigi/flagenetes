@@ -1,0 +1,36 @@
+# The flags, and what an app needs to use them. Change the names to suit.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: the-flags
+  namespace: the-namespace
+data:
+  new-scheduler: "true"
+  max-workers: "8"
+  log-level: "debug"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: the-flags
+  namespace: the-namespace
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["the-flags"]
+    # Reading needs list and watch. Setting flags also needs patch.
+    verbs: ["list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: the-flags
+  namespace: the-namespace
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: the-flags
+subjects:
+  - kind: ServiceAccount
+    name: the-app
+    namespace: the-namespace

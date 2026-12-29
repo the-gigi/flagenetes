@@ -1,0 +1,105 @@
+# flagenetes
+
+Dead simple feature flags for Kubernetes. Flags are bools, ints and strings in a
+ConfigMap, so there's no server or database to run.
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: the-flags
+data:
+  new-scheduler: "true"
+  max-workers: "8"
+  log-level: "debug"
+```
+
+## Use it from Rust
+
+```toml
+[dependencies]
+flagenetes = { git = "https://github.com/the-gigi/flagenetes", default-features = false }
+```
+
+```rust
+use flagenetes::Flagenetes;
+
+let flags = Flagenetes::new("the-namespace", "the-flags").await;
+
+let flag = flags.get_bool("new-scheduler", false);
+// flag.value:  the value to use, always valid
+// flag.source: ConfigMap, Env or Default
+// flag.error:  what went wrong, if anything did
+
+flags.set_bool("new-scheduler", true).await?;
+flags.unset("new-scheduler").await?;
+```
+
+There's also `get_int`/`set_int` (`i64`) and `get_string`/`set_string`.
+
+Reads come from memory and a background watch keeps that copy current, so they're
+fast and need no `await`. Everyone using the same ConfigMap shares its flags: a
+change reaches other pods as soon as their watch delivers it.
+
+### Where a value comes from
+
+1. The ConfigMap, if it has the key.
+2. The environment: `new-scheduler` is `FLAG_NEW_SCHEDULER`.
+3. The default you pass in.
+
+| Situation | You get |
+|---|---|
+| The key isn't set anywhere | The default, no error |
+| The value isn't the right type | The default and an error |
+| The ConfigMap doesn't exist | It's treated as empty, and the first set creates it |
+| The API is unreachable after a load | The last known value and an error |
+| The API is unreachable before any load | The default and an error |
+
+A bad ConfigMap value, or a ConfigMap that was never loaded, doesn't fall through to
+the environment: the ConfigMap is meant to win, so guessing could be wrong.
+
+Keys are lowercase letters, digits and hyphens. Bools are `true` or `false`, in any
+case.
+
+## Command line
+
+```sh
+cargo install --git https://github.com/the-gigi/flagenetes
+export FLAGENETES_NAMESPACE=the-namespace FLAGENETES_CONFIGMAP=the-flags
+
+flagenetes list                        # or: list --json
+flagenetes get max-workers
+flagenetes set max-workers 16
+flagenetes unset max-workers
+```
+
+It uses your current kubeconfig context; `--context`, `--namespace` and `--configmap`
+override it. It shows what's in the ConfigMap, not the environment or defaults, which
+belong to each app.
+
+`set` refuses a value that doesn't look like the current type, so `ture` can't replace
+`true`. Pass `--type` to change the type on purpose.
+
+## Permissions
+
+Apps need `list` and `watch` on the one ConfigMap, and `patch` to set flags. See
+[deploy/flags.yaml](deploy/flags.yaml). Creating a missing ConfigMap also needs
+`create`, which Kubernetes can't limit by name, so it's simplest to create it up front.
+
+## Limits
+
+- A ConfigMap holds up to 1 MiB.
+- There's no history. If GitOps manages the ConfigMap, it can revert changes made here.
+- Flags aren't secret. Don't put credentials in them.
+
+## Development
+
+```sh
+cargo test
+kind create cluster && cargo test --test cluster -- --ignored
+cargo run --example watch
+```
+
+## License
+
+[MIT](LICENSE)
