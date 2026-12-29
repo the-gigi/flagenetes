@@ -26,7 +26,10 @@ use flagenetes::Flagenetes;
 
 let flags = Flagenetes::new("the-namespace", "the-flags").await;
 
-let flag = flags.get_bool("new-scheduler", false);
+let flag = flags
+    .get_bool("new-scheduler")
+    .with_env_fallback("ENABLE_NEW_SCHEDULER") // optional
+    .with_default(false);                      // required, does the read
 // flag.value:  the value to use, always valid
 // flag.source: ConfigMap, Env or Default
 // flag.error:  what went wrong, if anything did
@@ -44,8 +47,8 @@ change reaches other pods as soon as their watch delivers it.
 ### Where a value comes from
 
 1. The ConfigMap, if it has the key.
-2. The environment: `new-scheduler` is `FLAG_NEW_SCHEDULER`.
-3. The default you pass in.
+2. The environment variable you name in `with_env_fallback`, if any.
+3. The default you pass to `with_default`.
 
 | Situation | You get |
 |---|---|
@@ -58,8 +61,11 @@ change reaches other pods as soon as their watch delivers it.
 A bad ConfigMap value, or a ConfigMap that was never loaded, doesn't fall through to
 the environment: the ConfigMap is meant to win, so guessing could be wrong.
 
-Keys are lowercase letters, digits and hyphens. Bools are `true` or `false`, in any
-case.
+Keys can use letters, digits, `-`, `_` and `.`. Bools are `true` or `false` in any case.
+In an environment variable they can also be `1`/`0`, `yes`/`no` or `on`/`off`.
+
+If you read a flag in several places, wrap the chain in a function so its fallback and
+default stay in one place.
 
 ## Command line
 
@@ -74,8 +80,8 @@ flagenetes unset max-workers
 ```
 
 It uses your current kubeconfig context; `--context`, `--namespace` and `--configmap`
-override it. It shows what's in the ConfigMap, not the environment or defaults, which
-belong to each app.
+override it. It shows what's in the ConfigMap, not environment variables or defaults,
+which belong to each app.
 
 `set` refuses a value that doesn't look like the current type, so `ture` can't replace
 `true`. Pass `--type` to change the type on purpose.

@@ -60,7 +60,7 @@ enum Command {
         #[arg(short, long = "type")]
         kind: Option<Kind>,
     },
-    /// Remove a flag, so apps use their environment or default
+    /// Remove a flag, so apps use their fallback or default
     Unset {
         /// The flag's key
         key: String,

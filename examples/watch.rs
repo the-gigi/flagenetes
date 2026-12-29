@@ -13,9 +13,9 @@ use flagenetes::Flagenetes;
 async fn main() {
     let flags = Flagenetes::new("default", "the-flags").await;
     loop {
-        println!("{:?}", flags.get_bool("new-scheduler", false));
-        println!("{:?}", flags.get_int("max-workers", 4));
-        println!("{:?}\n", flags.get_string("log-level", "info"));
+        println!("{:?}", flags.get_bool("new-scheduler").with_default(false));
+        println!("{:?}", flags.get_int("max-workers").with_default(4));
+        println!("{:?}\n", flags.get_string("log-level").with_default("info"));
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }

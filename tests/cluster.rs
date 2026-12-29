@@ -40,25 +40,35 @@ async fn flags_are_shared_and_follow_changes() {
     let alice = Flagenetes::new(NAMESPACE, name).await;
     let bob = Flagenetes::new(NAMESPACE, name).await;
 
-    let missing = alice.get_bool("new-scheduler", false);
+    let missing = alice.get_bool("new-scheduler").with_default(false);
     assert_eq!(missing.source, Source::Default);
     assert!(
         missing.error.is_none(),
         "a missing ConfigMap is empty: {missing:?}"
     );
 
+    // Cargo sets this variable for tests.
+    let fallback = alice
+        .get_string("package")
+        .with_env_fallback("CARGO_PKG_NAME");
+    let fallback = fallback.with_default("none");
+    assert_eq!(
+        (fallback.value.as_str(), fallback.source),
+        ("flagenetes", Source::Env)
+    );
+
     // The first set creates the ConfigMap and is visible to the writer at once.
     alice.set_bool("new-scheduler", true).await.unwrap();
     alice.set_int("max-workers", 8).await.unwrap();
     alice.set_string("log-level", "debug").await.unwrap();
-    assert!(alice.get_bool("new-scheduler", false).value);
-    assert_eq!(alice.get_int("max-workers", 1).value, 8);
+    assert!(alice.get_bool("new-scheduler").with_default(false).value);
+    assert_eq!(alice.get_int("max-workers").with_default(1).value, 8);
 
     eventually("bob to see alice's flags", || {
-        bob.get_string("log-level", "info").value == "debug"
+        bob.get_string("log-level").with_default("info").value == "debug"
     })
     .await;
-    assert!(bob.get_bool("new-scheduler", false).value);
+    assert!(bob.get_bool("new-scheduler").with_default(false).value);
 
     // A bad hand edit is reported.
     let edit = Patch::Merge(json!({ "data": { "max-workers": "lots" } }));
@@ -66,24 +76,27 @@ async fn flags_are_shared_and_follow_changes() {
         .await
         .unwrap();
     eventually("the bad value to be reported", || {
-        let flag = bob.get_int("max-workers", 1);
+        let flag = bob.get_int("max-workers").with_default(1);
         flag.value == 1 && matches!(flag.error, Some(Error::WrongType { .. }))
     })
     .await;
 
     bob.unset("new-scheduler").await.unwrap();
-    assert_eq!(bob.get_bool("new-scheduler", false).source, Source::Default);
+    assert_eq!(
+        bob.get_bool("new-scheduler").with_default(false).source,
+        Source::Default
+    );
 
     // Deleting and recreating the ConfigMap is followed too.
     api.delete(name, &DeleteParams::default()).await.unwrap();
     eventually("the deletion to be seen", || {
-        alice.get_string("log-level", "info").source == Source::Default
+        alice.get_string("log-level").with_default("info").source == Source::Default
     })
     .await;
     bob.unset("log-level").await.unwrap();
     bob.set_string("log-level", "warn").await.unwrap();
     eventually("the new ConfigMap to be seen", || {
-        alice.get_string("log-level", "info").value == "warn"
+        alice.get_string("log-level").with_default("info").value == "warn"
     })
     .await;
     api.delete(name, &DeleteParams::default()).await.unwrap();
@@ -105,7 +118,10 @@ async fn concurrent_sets_of_different_flags_all_survive() {
         result.unwrap();
     }
     for i in 0..20 {
-        assert_eq!(flags.get_int(&format!("flag-{i}"), -1).value, i);
+        assert_eq!(
+            flags.get_int(&format!("flag-{i}")).with_default(-1).value,
+            i
+        );
     }
     let stored = api.get(name).await.unwrap().data.unwrap();
     assert_eq!(stored.len(), 20);

@@ -63,7 +63,7 @@ async fn an_outage_keeps_the_last_values_and_then_recovers() {
     let client = fake_api(Arc::clone(&up), Arc::clone(&seen));
     let flags = Flagenetes::with_client(client, "the-namespace", "the-flags").await;
 
-    let flag = flags.get_bool("a", false);
+    let flag = flags.get_bool("a").with_default(false);
     assert!(flag.value && flag.error.is_none(), "{flag:?}");
     assert!(
         seen.lock().unwrap()[0].contains("fieldSelector=metadata.name%3Dthe-flags"),
@@ -71,12 +71,12 @@ async fn an_outage_keeps_the_last_values_and_then_recovers() {
     );
 
     up.store(false, Ordering::SeqCst);
-    eventually(|| flags.get_bool("a", false).error.is_some()).await;
-    let flag = flags.get_bool("a", false);
+    eventually(|| flags.get_bool("a").with_default(false).error.is_some()).await;
+    let flag = flags.get_bool("a").with_default(false);
     assert_eq!((flag.value, flag.source), (true, Source::ConfigMap));
 
     up.store(true, Ordering::SeqCst);
-    eventually(|| flags.get_bool("a", false).error.is_none()).await;
+    eventually(|| flags.get_bool("a").with_default(false).error.is_none()).await;
 }
 
 #[tokio::test]
@@ -85,12 +85,12 @@ async fn starting_during_an_outage_uses_defaults_and_then_recovers() {
     let client = fake_api(Arc::clone(&up), Arc::default());
     let flags = Flagenetes::with_client(client, "the-namespace", "the-flags").await;
 
-    let flag = flags.get_bool("a", false);
+    let flag = flags.get_bool("a").with_default(false);
     assert_eq!((flag.value, flag.source), (false, Source::Default));
     assert!(matches!(flag.error, Some(Error::Unavailable(_))));
 
     up.store(true, Ordering::SeqCst);
-    eventually(|| flags.get_bool("a", false).value).await;
+    eventually(|| flags.get_bool("a").with_default(false).value).await;
 }
 
 #[tokio::test]

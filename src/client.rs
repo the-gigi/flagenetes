@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::marker::PhantomData;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, timeout};
 
-use crate::resolve::{Snapshot, resolve};
+use crate::resolve::{Snapshot, Value, resolve};
 use crate::{ConfigMapStore, Error, Flag};
 
 /// How long `new` waits for the first load before returning anyway.
@@ -88,38 +89,28 @@ impl Flagenetes {
         }
     }
 
-    /// Read a bool. `true` and `false` are accepted in any case.
-    #[must_use]
-    pub fn get_bool(&self, key: &str, default: bool) -> Flag<bool> {
-        resolve(
-            &self.inner.cache.read().snapshot,
-            |n| std::env::var(n),
-            key,
-            default,
-        )
+    /// Read a bool. The ConfigMap must hold `true` or `false`, in any case.
+    pub fn get_bool<'a>(&'a self, key: &'a str) -> FlagRead<'a, bool> {
+        self.get(key)
     }
 
     /// Read an integer.
-    #[must_use]
-    pub fn get_int(&self, key: &str, default: i64) -> Flag<i64> {
-        resolve(
-            &self.inner.cache.read().snapshot,
-            |n| std::env::var(n),
-            key,
-            default,
-        )
+    pub fn get_int<'a>(&'a self, key: &'a str) -> FlagRead<'a, i64> {
+        self.get(key)
     }
 
     /// Read a string.
-    #[must_use]
-    pub fn get_string(&self, key: &str, default: impl Into<String>) -> Flag<String> {
-        let default = default.into();
-        resolve(
-            &self.inner.cache.read().snapshot,
-            |n| std::env::var(n),
+    pub fn get_string<'a>(&'a self, key: &'a str) -> FlagRead<'a, String> {
+        self.get(key)
+    }
+
+    fn get<'a, T>(&'a self, key: &'a str) -> FlagRead<'a, T> {
+        FlagRead {
+            cache: &self.inner.cache,
             key,
-            default,
-        )
+            env_var: None,
+            kind: PhantomData,
+        }
     }
 
     /// Set a bool in the ConfigMap, for everyone using it.
@@ -137,7 +128,7 @@ impl Flagenetes {
         self.set(key, value).await
     }
 
-    /// Remove a flag from the ConfigMap, so reads use the environment or default.
+    /// Remove a flag from the ConfigMap, so reads use their fallback or default.
     pub async fn unset(&self, key: &str) -> Result<(), Error> {
         if let Some(updated) = self.store()?.remove(key).await? {
             self.inner.cache.apply(updated);
@@ -157,6 +148,60 @@ impl Flagenetes {
             let problem = self.inner.cache.read().snapshot.problem.clone();
             Error::Unavailable(problem.unwrap_or_default())
         })
+    }
+}
+
+/// A read in progress. Finish it with `with_default`, which returns the [`Flag`].
+#[must_use = "nothing is read until you call `with_default`"]
+pub struct FlagRead<'a, T> {
+    cache: &'a Cache,
+    key: &'a str,
+    env_var: Option<&'a str>,
+    kind: PhantomData<T>,
+}
+
+impl<'a, T> FlagRead<'a, T> {
+    /// If the ConfigMap doesn't have the flag, use this environment variable.
+    ///
+    /// Bools can also be `1`/`0`, `yes`/`no` or `on`/`off` here, in any case.
+    pub fn with_env_fallback(mut self, name: &'a str) -> Self {
+        self.env_var = Some(name);
+        self
+    }
+}
+
+impl FlagRead<'_, bool> {
+    /// Read the flag, using `default` if it isn't set or can't be read.
+    #[must_use]
+    pub fn with_default(self, default: bool) -> Flag<bool> {
+        self.read(default)
+    }
+}
+
+impl FlagRead<'_, i64> {
+    /// Read the flag, using `default` if it isn't set or can't be read.
+    #[must_use]
+    pub fn with_default(self, default: i64) -> Flag<i64> {
+        self.read(default)
+    }
+}
+
+impl FlagRead<'_, String> {
+    /// Read the flag, using `default` if it isn't set or can't be read.
+    #[must_use]
+    pub fn with_default(self, default: impl Into<String>) -> Flag<String> {
+        self.read(default.into())
+    }
+}
+
+impl<T> FlagRead<'_, T> {
+    fn read(self, default: T) -> Flag<T>
+    where
+        T: Value,
+    {
+        let env = |name: &str| std::env::var(name);
+        let cached = self.cache.read();
+        resolve(&cached.snapshot, env, self.key, self.env_var, default)
     }
 }
 

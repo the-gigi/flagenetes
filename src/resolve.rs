@@ -22,7 +22,7 @@ pub struct Flag<T> {
 pub enum Source {
     /// The ConfigMap.
     ConfigMap,
-    /// An environment variable.
+    /// The environment variable named by `with_env_fallback`.
     Env,
     /// The default passed by the caller.
     Default,
@@ -74,12 +74,23 @@ impl fmt::Display for FlagType {
 pub(crate) trait Value: Sized {
     const TYPE: FlagType;
     fn parse(raw: &str) -> Option<Self>;
+    /// Environment variables may predate this crate, so be more lenient there.
+    fn parse_env(raw: &str) -> Option<Self> {
+        Self::parse(raw)
+    }
 }
 
 impl Value for bool {
     const TYPE: FlagType = FlagType::Bool;
     fn parse(raw: &str) -> Option<Self> {
         raw.trim().to_ascii_lowercase().parse().ok()
+    }
+    fn parse_env(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" => Some(true),
+            "false" | "0" | "no" | "off" => Some(false),
+            _ => None,
+        }
     }
 }
 
@@ -97,29 +108,21 @@ impl Value for String {
     }
 }
 
-/// Check that `key` is lowercase letters, digits and inner hyphens.
-///
-/// The rule keeps every key valid in a ConfigMap and gives each one its own
-/// environment variable.
+/// Check that `key` is one Kubernetes accepts in a ConfigMap: letters, digits,
+/// `-`, `_` and `.`, up to 253 characters, and not `.` or starting with `..`.
 pub fn validate_key(key: &str) -> Result<(), Error> {
     let valid = !key.is_empty()
         && key.len() <= 253
-        && !key.starts_with('-')
-        && !key.ends_with('-')
+        && key != "."
+        && !key.starts_with("..")
         && key
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
     if valid {
         Ok(())
     } else {
         Err(Error::InvalidKey(key.to_owned()))
     }
-}
-
-/// The environment variable for `key`: `new-scheduler` is `FLAG_NEW_SCHEDULER`.
-#[must_use]
-pub fn env_var_name(key: &str) -> String {
-    format!("FLAG_{}", key.to_ascii_uppercase().replace('-', "_"))
 }
 
 /// What's known about the ConfigMap. `data` is `None` until the first load,
@@ -134,6 +137,7 @@ pub(crate) fn resolve<T: Value>(
     snapshot: &Snapshot,
     env: impl FnOnce(&str) -> Result<String, VarError>,
     key: &str,
+    env_var: Option<&str>,
     default: T,
 ) -> Flag<T> {
     let use_default = |default, error| Flag {
@@ -154,17 +158,19 @@ pub(crate) fn resolve<T: Value>(
         return use_default(default, Some(error));
     };
 
-    let (raw, source) = if let Some(raw) = data.get(key) {
-        (raw.clone(), Source::ConfigMap)
+    let (raw, parsed, source) = if let Some(raw) = data.get(key) {
+        (raw.clone(), T::parse(raw), Source::ConfigMap)
     } else {
-        match env(&env_var_name(key)) {
-            Ok(raw) => (raw, Source::Env),
-            Err(VarError::NotPresent) => return use_default(default, unavailable),
-            Err(VarError::NotUnicode(raw)) => (raw.to_string_lossy().into_owned(), Source::Env),
-        }
+        let raw = match env_var.map(env) {
+            None | Some(Err(VarError::NotPresent)) => return use_default(default, unavailable),
+            Some(Ok(raw)) => raw,
+            Some(Err(VarError::NotUnicode(raw))) => raw.to_string_lossy().into_owned(),
+        };
+        let parsed = T::parse_env(&raw);
+        (raw, parsed, Source::Env)
     };
 
-    match T::parse(&raw) {
+    match parsed {
         Some(value) => Flag {
             value,
             source,
@@ -176,7 +182,7 @@ pub(crate) fn resolve<T: Value>(
                 key: key.to_owned(),
                 value: raw,
                 expected: T::TYPE,
-                from: source,
+                env_var: env_var.filter(|_| source == Source::Env).map(str::to_owned),
             }),
         ),
     }
@@ -202,27 +208,37 @@ mod tests {
         Err(VarError::NotPresent)
     }
 
+    const ENV: Option<&str> = Some("ENABLE_IT");
+
     #[test]
     fn configmap_wins_over_env() {
-        let flag = resolve(&loaded(&[("a", "8")]), |_| Ok("9".into()), "a", 1_i64);
+        let flag = resolve(&loaded(&[("a", "8")]), |_| Ok("9".into()), "a", ENV, 1_i64);
         assert_eq!((flag.value, flag.source), (8, Source::ConfigMap));
         assert!(flag.error.is_none());
     }
 
     #[test]
-    fn env_is_used_when_the_configmap_lacks_the_key() {
+    fn the_named_variable_is_used_when_the_configmap_lacks_the_key() {
         let env = |name: &str| {
-            assert_eq!(name, "FLAG_NEW_SCHEDULER");
+            assert_eq!(name, "ENABLE_IT");
             Ok("TRUE".into())
         };
-        let flag = resolve(&loaded(&[]), env, "new-scheduler", false);
+        let flag = resolve(&loaded(&[]), env, "a", ENV, false);
         assert_eq!((flag.value, flag.source), (true, Source::Env));
         assert!(flag.error.is_none());
     }
 
     #[test]
+    fn the_environment_is_not_read_unless_asked() {
+        let env = |_: &str| panic!("read the environment");
+        let flag = resolve(&loaded(&[]), env, "a", None, false);
+        assert_eq!((flag.value, flag.source), (false, Source::Default));
+        assert!(flag.error.is_none());
+    }
+
+    #[test]
     fn missing_everywhere_is_the_default_without_an_error() {
-        let flag = resolve(&loaded(&[]), no_env, "a", "info".to_owned());
+        let flag = resolve(&loaded(&[]), no_env, "a", ENV, "info".to_owned());
         assert_eq!(
             (flag.value.as_str(), flag.source),
             ("info", Source::Default)
@@ -231,30 +247,48 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_configmap_value_does_not_fall_through_to_env() {
-        let flag = resolve(&loaded(&[("a", "ture")]), |_| Ok("true".into()), "a", false);
-        assert_eq!((flag.value, flag.source), (false, Source::Default));
-        assert!(matches!(
-            flag.error,
-            Some(Error::WrongType {
-                from: Source::ConfigMap,
-                expected: FlagType::Bool,
-                ..
-            })
-        ));
+    fn env_bools_have_more_spellings_than_configmap_bools() {
+        for (raw, expected) in [
+            ("1", true),
+            ("Yes", true),
+            ("on", true),
+            ("0", false),
+            ("no", false),
+            ("OFF", false),
+        ] {
+            let flag = resolve(&loaded(&[]), |_| Ok(raw.into()), "a", ENV, !expected);
+            assert_eq!((flag.value, flag.source), (expected, Source::Env), "{raw}");
+            let flag = resolve(&loaded(&[("a", raw)]), no_env, "a", None, !expected);
+            assert!(flag.error.is_some(), "{raw}");
+        }
     }
 
     #[test]
-    fn a_bad_env_value_is_the_default_with_an_error() {
-        let flag = resolve(&loaded(&[]), |_| Ok("many".into()), "a", 3_i64);
-        assert_eq!(flag.value, 3);
-        assert!(matches!(
-            flag.error,
-            Some(Error::WrongType {
-                from: Source::Env,
-                ..
-            })
-        ));
+    fn a_bad_configmap_value_does_not_fall_through_to_env() {
+        let flag = resolve(
+            &loaded(&[("a", "ture")]),
+            |_| Ok("true".into()),
+            "a",
+            ENV,
+            false,
+        );
+        assert_eq!((flag.value, flag.source), (false, Source::Default));
+        let error = flag.error.unwrap().to_string();
+        assert_eq!(
+            error,
+            r#"flag "a" is "ture" in the ConfigMap, which isn't a valid bool"#
+        );
+    }
+
+    #[test]
+    fn a_bad_env_value_is_the_default_with_an_error_naming_the_variable() {
+        let flag = resolve(&loaded(&[]), |_| Ok("many".into()), "a", ENV, 3_i64);
+        assert_eq!((flag.value, flag.source), (3, Source::Default));
+        let error = flag.error.unwrap().to_string();
+        assert_eq!(
+            error,
+            r#"flag "a" is "many" in ENABLE_IT, which isn't a valid int"#
+        );
     }
 
     #[test]
@@ -263,7 +297,7 @@ mod tests {
             data: None,
             problem: Some("down".into()),
         };
-        let flag = resolve(&snapshot, |_| Ok("true".into()), "a", false);
+        let flag = resolve(&snapshot, |_| Ok("true".into()), "a", ENV, false);
         assert_eq!((flag.value, flag.source), (false, Source::Default));
         assert!(matches!(flag.error, Some(Error::Unavailable(_))));
     }
@@ -272,26 +306,33 @@ mod tests {
     fn an_outage_keeps_the_last_value_and_reports_it() {
         let mut snapshot = loaded(&[("a", "true")]);
         snapshot.problem = Some("down".into());
-        let flag = resolve(&snapshot, no_env, "a", false);
+        let flag = resolve(&snapshot, no_env, "a", None, false);
         assert_eq!((flag.value, flag.source), (true, Source::ConfigMap));
         assert!(matches!(flag.error, Some(Error::Unavailable(_))));
     }
 
     #[test]
     fn strings_are_kept_exactly() {
-        let flag = resolve(&loaded(&[("a", " x \n")]), no_env, "a", String::new());
+        let flag = resolve(&loaded(&[("a", " x \n")]), no_env, "a", None, String::new());
         assert_eq!(flag.value, " x \n");
     }
 
     #[test]
-    fn keys_are_checked() {
-        for key in ["a", "new-scheduler", "v2"] {
+    fn keys_follow_the_configmap_rules() {
+        for key in [
+            "a",
+            "new-scheduler",
+            "new_scheduler",
+            "scheduler.enabled",
+            "V2",
+            ".a",
+        ] {
             assert!(validate_key(key).is_ok(), "{key}");
         }
-        for key in ["", "-a", "a-", "A", "a_b", "a.b", "a b"] {
+        for key in ["", ".", "..", "..a", "a b", "a/b", "é", &"a".repeat(254)] {
             assert!(validate_key(key).is_err(), "{key}");
         }
-        let flag = resolve(&loaded(&[("a_b", "true")]), no_env, "a_b", false);
+        let flag = resolve(&loaded(&[]), no_env, "a b", ENV, false);
         assert!(matches!(flag.error, Some(Error::InvalidKey(_))));
     }
 }

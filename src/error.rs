@@ -1,15 +1,15 @@
-use crate::{FlagType, Source};
+use crate::FlagType;
 
 /// What can go wrong when reading or writing a flag.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The key isn't lowercase letters, digits and inner hyphens.
-    #[error("invalid flag key {0:?}: use lowercase letters, digits and inner hyphens")]
+    /// Kubernetes doesn't allow this key in a ConfigMap.
+    #[error("invalid flag key {0:?}: use letters, digits, '-', '_' and '.'")]
     InvalidKey(String),
 
     /// The stored value can't be read as the requested type.
-    #[error("flag {key:?} from {from} is {value:?}, which isn't a valid {expected}")]
+    #[error("flag {key:?} is {value:?} in {}, which isn't a valid {expected}", env_var.as_deref().unwrap_or("the ConfigMap"))]
     WrongType {
         /// The flag key.
         key: String,
@@ -17,8 +17,8 @@ pub enum Error {
         value: String,
         /// The type the caller asked for.
         expected: FlagType,
-        /// Where the value came from.
-        from: Source,
+        /// The environment variable it came from, or `None` for the ConfigMap.
+        env_var: Option<String>,
     },
 
     /// The ConfigMap can't be read right now, so the value may be out of date.
