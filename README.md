@@ -1,7 +1,7 @@
 # flagenetes
 
-Dead simple feature flags for Kubernetes. Flags are bools, ints and strings in a
-ConfigMap, so there's no server or database to run.
+Dead simple feature flags for Kubernetes. Flags are bools, ints, floats and strings
+in a ConfigMap, so there's no server or database to run.
 
 ```yaml
 apiVersion: v1
@@ -11,6 +11,7 @@ metadata:
 data:
   new-scheduler: "true"
   max-workers: "8"
+  sample-rate: "0.25"
   log-level: "debug"
 ```
 
@@ -29,7 +30,7 @@ let flags = Flagenetes::new("the-namespace", "the-flags").await;
 let flag = flags
     .get_bool("new-scheduler")
     .with_env_fallback("ENABLE_NEW_SCHEDULER") // optional
-    .with_default(false);                      // required, does the read
+    .with_default(true);                       // optional, otherwise false
 // flag.value:  the value to use, always valid
 // flag.source: ConfigMap, Env or Default
 // flag.error:  what went wrong, if anything did
@@ -38,7 +39,8 @@ flags.set_bool("new-scheduler", true).await?;
 flags.unset("new-scheduler").await?;
 ```
 
-There's also `get_int`/`set_int` (`i64`) and `get_string`/`set_string`.
+There's also `get_int`/`set_int` (`i64`), `get_float`/`set_float` (`f64`) and
+`get_string`/`set_string`.
 
 Reads come from memory and a background watch keeps that copy current, so they're
 fast and need no `await`. Everyone using the same ConfigMap shares its flags: a
@@ -48,7 +50,7 @@ change reaches other pods as soon as their watch delivers it.
 
 1. The ConfigMap, if it has the key.
 2. The environment variable you name in `with_env_fallback`, if any.
-3. The default you pass to `with_default`.
+3. The default you pass to `with_default`, or else `false`, `0` or `""`.
 
 | Situation | You get |
 |---|---|
@@ -63,6 +65,7 @@ the environment: the ConfigMap is meant to win, so guessing could be wrong.
 
 Keys can use letters, digits, `-`, `_` and `.`. Bools are `true` or `false` in any case.
 In an environment variable they can also be `1`/`0`, `yes`/`no` or `on`/`off`.
+Floats must be finite, so `NaN` and `inf` are errors.
 
 If you read a flag in several places, wrap the chain in a function so its fallback and
 default stay in one place.
@@ -84,7 +87,8 @@ override it. It shows what's in the ConfigMap, not environment variables or defa
 which belong to each app.
 
 `set` refuses a value that doesn't look like the current type, so `ture` can't replace
-`true`. Pass `--type` to change the type on purpose.
+`true`. Pass `--type` to change the type on purpose, or to set a float that's
+currently a whole number: `1` looks like an int, so `0.5` needs `--type float`.
 
 ## Permissions
 

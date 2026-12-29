@@ -60,6 +60,8 @@ async fn flags_are_shared_and_follow_changes() {
     // The first set creates the ConfigMap and is visible to the writer at once.
     alice.set_bool("new-scheduler", true).await.unwrap();
     alice.set_int("max-workers", 8).await.unwrap();
+    alice.set_float("sample-rate", 1.0).await.unwrap();
+    assert!(alice.set_float("sample-rate", f64::NAN).await.is_err());
     alice.set_string("log-level", "debug").await.unwrap();
     assert!(alice.get_bool("new-scheduler").with_default(false).value);
     assert_eq!(alice.get_int("max-workers").with_default(1).value, 8);
@@ -68,7 +70,9 @@ async fn flags_are_shared_and_follow_changes() {
         bob.get_string("log-level").with_default("info").value == "debug"
     })
     .await;
-    assert!(bob.get_bool("new-scheduler").with_default(false).value);
+    assert!(bob.get_bool("new-scheduler").value);
+    let rate = bob.get_float("sample-rate");
+    assert_eq!((rate.value, rate.source), (1.0, Source::ConfigMap));
 
     // A bad hand edit is reported.
     let edit = Patch::Merge(json!({ "data": { "max-workers": "lots" } }));

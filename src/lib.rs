@@ -9,7 +9,7 @@
 //! let scheduler = flags
 //!     .get_bool("new-scheduler")
 //!     .with_env_fallback("ENABLE_NEW_SCHEDULER") // optional
-//!     .with_default(false);
+//!     .with_default(true); // optional, otherwise false
 //! if let Some(error) = &scheduler.error {
 //!     eprintln!("using {}: {error}", scheduler.value);
 //! }
@@ -20,7 +20,7 @@
 //! ```
 //!
 //! A read looks in the ConfigMap, then in the environment variable you name, if
-//! any, then uses the default. It never fails: a problem is reported in
+//! any, then uses the default (`false`, 0 or `""` unless you pass one). It never fails: a problem is reported in
 //! [`Flag::error`] next to a value that's safe to use.
 
 mod client;
@@ -28,7 +28,7 @@ mod error;
 mod resolve;
 mod store;
 
-pub use client::{FlagRead, Flagenetes};
+pub use client::Flagenetes;
 pub use error::Error;
 pub use resolve::{Flag, FlagType, Source, validate_key};
 pub use store::ConfigMapStore;

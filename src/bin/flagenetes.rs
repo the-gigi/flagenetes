@@ -71,6 +71,7 @@ enum Command {
 enum Kind {
     Bool,
     Int,
+    Float,
     String,
 }
 
@@ -79,6 +80,7 @@ impl From<Kind> for FlagType {
         match kind {
             Kind::Bool => Self::Bool,
             Kind::Int => Self::Int,
+            Kind::Float => Self::Float,
             Kind::String => Self::String,
         }
     }
@@ -157,7 +159,7 @@ async fn connect(context: Option<String>) -> Result<Config, Failure> {
 
 /// ConfigMaps only hold text, so go by what a value looks like.
 fn looks_like(value: &str) -> FlagType {
-    [FlagType::Bool, FlagType::Int]
+    [FlagType::Bool, FlagType::Int, FlagType::Float]
         .into_iter()
         .find(|kind| kind.accepts(value))
         .unwrap_or(FlagType::String)
@@ -174,7 +176,7 @@ fn check_type(key: &str, new: &str, old: Option<&str>, kind: Option<Kind>) -> Re
     }
     match old.map(looks_like) {
         Some(kind) if !kind.accepts(new) => Err(format!(
-            "{key} looks like a {kind} now, and {new:?} isn't one; pass --type to change it anyway"
+            "{new:?} doesn't match {key}'s current type, {kind}; pass --type to set it anyway"
         )),
         _ => Ok(()),
     }
@@ -215,6 +217,9 @@ mod tests {
         assert!(check_type("a", "-9", Some("8"), None).is_ok());
         assert!(check_type("a", "x", Some("8"), Some(Kind::Int)).is_err());
         assert!(check_type("a", "8", Some("info"), None).is_ok());
+        assert!(check_type("a", "1", Some("0.5"), None).is_ok());
+        assert!(check_type("a", "0.5", Some("1"), None).is_err());
+        assert!(check_type("a", "0.5", Some("1"), Some(Kind::Float)).is_ok());
         assert!(check_type("a", "anything", None, None).is_ok());
     }
 

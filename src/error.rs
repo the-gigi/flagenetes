@@ -21,6 +21,10 @@ pub enum Error {
         env_var: Option<String>,
     },
 
+    /// A float flag can't be set to an infinity or NaN.
+    #[error("a float flag must be a finite number, not {0}")]
+    NotFinite(f64),
+
     /// The ConfigMap can't be read right now, so the value may be out of date.
     #[error("can't read the ConfigMap: {0}")]
     Unavailable(String),

@@ -1,4 +1,4 @@
-//! Prints 3 flags every second. Change them from another terminal and watch:
+//! Prints 4 flags every second. Change them from another terminal and watch:
 //!
 //! ```sh
 //! cargo run --example watch
@@ -15,6 +15,7 @@ async fn main() {
     loop {
         println!("{:?}", flags.get_bool("new-scheduler").with_default(false));
         println!("{:?}", flags.get_int("max-workers").with_default(4));
+        println!("{:?}", flags.get_float("sample-rate").with_default(0.1));
         println!("{:?}\n", flags.get_string("log-level").with_default("info"));
         tokio::time::sleep(Duration::from_secs(1)).await;
     }

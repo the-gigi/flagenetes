@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::marker::PhantomData;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
@@ -89,28 +88,33 @@ impl Flagenetes {
         }
     }
 
-    /// Read a bool. The ConfigMap must hold `true` or `false`, in any case.
-    pub fn get_bool<'a>(&'a self, key: &'a str) -> FlagRead<'a, bool> {
+    /// Read a bool, or `false` if it isn't set. The ConfigMap must hold `true`
+    /// or `false`, in any case.
+    #[must_use]
+    pub fn get_bool(&self, key: &str) -> Flag<bool> {
         self.get(key)
     }
 
-    /// Read an integer.
-    pub fn get_int<'a>(&'a self, key: &'a str) -> FlagRead<'a, i64> {
+    /// Read an integer, or 0 if it isn't set.
+    #[must_use]
+    pub fn get_int(&self, key: &str) -> Flag<i64> {
         self.get(key)
     }
 
-    /// Read a string.
-    pub fn get_string<'a>(&'a self, key: &'a str) -> FlagRead<'a, String> {
+    /// Read a float, or 0 if it isn't set. Infinities and NaN aren't valid.
+    #[must_use]
+    pub fn get_float(&self, key: &str) -> Flag<f64> {
         self.get(key)
     }
 
-    fn get<'a, T>(&'a self, key: &'a str) -> FlagRead<'a, T> {
-        FlagRead {
-            cache: &self.inner.cache,
-            key,
-            env_var: None,
-            kind: PhantomData,
-        }
+    /// Read a string, or `""` if it isn't set.
+    #[must_use]
+    pub fn get_string(&self, key: &str) -> Flag<String> {
+        self.get(key)
+    }
+
+    fn get<T: Value>(&self, key: &str) -> Flag<T> {
+        resolve(&self.inner.cache.read().snapshot, key)
     }
 
     /// Set a bool in the ConfigMap, for everyone using it.
@@ -121,6 +125,17 @@ impl Flagenetes {
     /// Set an integer in the ConfigMap, for everyone using it.
     pub async fn set_int(&self, key: &str, value: i64) -> Result<(), Error> {
         self.set(key, &value.to_string()).await
+    }
+
+    /// Set a float in the ConfigMap, for everyone using it.
+    ///
+    /// Infinities and NaN are refused, because reads don't accept them.
+    pub async fn set_float(&self, key: &str, value: f64) -> Result<(), Error> {
+        if !value.is_finite() {
+            return Err(Error::NotFinite(value));
+        }
+        // Debug keeps the `.0` on whole numbers, so they still look like floats.
+        self.set(key, &format!("{value:?}")).await
     }
 
     /// Set a string in the ConfigMap, for everyone using it.
@@ -148,60 +163,6 @@ impl Flagenetes {
             let problem = self.inner.cache.read().snapshot.problem.clone();
             Error::Unavailable(problem.unwrap_or_default())
         })
-    }
-}
-
-/// A read in progress. Finish it with `with_default`, which returns the [`Flag`].
-#[must_use = "nothing is read until you call `with_default`"]
-pub struct FlagRead<'a, T> {
-    cache: &'a Cache,
-    key: &'a str,
-    env_var: Option<&'a str>,
-    kind: PhantomData<T>,
-}
-
-impl<'a, T> FlagRead<'a, T> {
-    /// If the ConfigMap doesn't have the flag, use this environment variable.
-    ///
-    /// Bools can also be `1`/`0`, `yes`/`no` or `on`/`off` here, in any case.
-    pub fn with_env_fallback(mut self, name: &'a str) -> Self {
-        self.env_var = Some(name);
-        self
-    }
-}
-
-impl FlagRead<'_, bool> {
-    /// Read the flag, using `default` if it isn't set or can't be read.
-    #[must_use]
-    pub fn with_default(self, default: bool) -> Flag<bool> {
-        self.read(default)
-    }
-}
-
-impl FlagRead<'_, i64> {
-    /// Read the flag, using `default` if it isn't set or can't be read.
-    #[must_use]
-    pub fn with_default(self, default: i64) -> Flag<i64> {
-        self.read(default)
-    }
-}
-
-impl FlagRead<'_, String> {
-    /// Read the flag, using `default` if it isn't set or can't be read.
-    #[must_use]
-    pub fn with_default(self, default: impl Into<String>) -> Flag<String> {
-        self.read(default.into())
-    }
-}
-
-impl<T> FlagRead<'_, T> {
-    fn read(self, default: T) -> Flag<T>
-    where
-        T: Value,
-    {
-        let env = |name: &str| std::env::var(name);
-        let cached = self.cache.read();
-        resolve(&cached.snapshot, env, self.key, self.env_var, default)
     }
 }
 
