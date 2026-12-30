@@ -59,23 +59,32 @@ sample-rate = 0.1 from the default
 
 ## Change a flag
 
-In a third terminal:
+The flags are just keys in a ConfigMap, so plain kubectl can change them. In a third
+terminal:
 
 ```sh
-cargo run -- set new-scheduler true -n default -c the-flags --context kind-flagenetes
+kubectl patch configmap the-flags --type merge -p '{"data":{"new-scheduler":"true"}}' -n default --context kind-flagenetes
 ```
 
-Both should switch to this almost at once, with no restart:
+ConfigMap values are always strings, hence the quotes around `"true"`. Both copies
+should switch to this almost at once, with no restart:
 
 ```text
 new-scheduler = true from the ConfigMap
 ```
 
-Now set `sample-rate`. The ConfigMap wins over the environment and the default, so
-both show 0.5:
+The `flagenetes` command makes the same kind of change, and also catches values of the
+wrong type. Use it to set `sample-rate`:
 
 ```sh
 cargo run -- set sample-rate 0.5 -n default -c the-flags --context kind-flagenetes
+```
+
+The ConfigMap wins over the environment and the default, so both copies now show 0.5.
+Both changes are in the ConfigMap:
+
+```sh
+kubectl get configmap the-flags -o yaml -n default --context kind-flagenetes
 ```
 
 ## Clean up
