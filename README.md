@@ -70,6 +70,11 @@ Floats must be finite, so `NaN` and `inf` are errors.
 If you read a flag in several places, wrap the chain in a function so its fallback and
 default stay in one place.
 
+### Try it
+
+[examples](examples/README.md) has a walkthrough that creates a kind cluster and runs the
+same app in a pod and on your machine.
+
 ## Command line
 
 ```sh
@@ -106,8 +111,10 @@ Apps need `list` and `watch` on the one ConfigMap, and `patch` to set flags. See
 
 ```sh
 cargo test
-kind create cluster && cargo test --test cluster -- --ignored
-cargo run --example watch
+
+# These use your current kubeconfig context, so point it at a test cluster.
+kind create cluster --name flagenetes --wait 120s
+cargo test --test cluster -- --ignored
 ```
 
 ## License

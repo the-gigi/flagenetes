@@ -1,0 +1,59 @@
+# Runs the watch example in a pod, with the flags and the access it needs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: the-flags
+  namespace: default
+data:
+  # sample-rate isn't here, so it comes from the pod's environment.
+  new-scheduler: "false"
+  max-workers: "8"
+  log-level: "debug"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: watch
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: watch
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["the-flags"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: watch
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: watch
+subjects:
+  - kind: ServiceAccount
+    name: watch
+    namespace: default
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: watch
+  namespace: default
+spec:
+  serviceAccountName: watch
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: watch
+      image: flagenetes-watch:local
+      # The image is loaded into kind, not pulled from a registry.
+      imagePullPolicy: Never
+      env:
+        - name: SAMPLE_RATE
+          value: "0.25"
