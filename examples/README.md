@@ -63,7 +63,10 @@ The flags are just keys in a ConfigMap, so plain kubectl can change them. In a t
 terminal:
 
 ```sh
-kubectl patch configmap the-flags --type merge -p '{"data":{"new-scheduler":"true"}}' -n default --context kind-flagenetes
+kubectl patch configmap the-flags \
+  --type merge \
+  -p '{"data":{"new-scheduler":"true"}}' \
+  -n default --context kind-flagenetes
 ```
 
 ConfigMap values are always strings, hence the quotes around `"true"`. Both copies
