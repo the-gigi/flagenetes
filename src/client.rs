@@ -28,7 +28,7 @@ const MAX_RETRY: Duration = Duration::from_secs(30);
 /// Reads come from memory, and a background watch keeps that copy up to date.
 /// Clones share the copy and the watch, which stops when the last one is dropped.
 #[derive(Clone)]
-pub struct Flagenetes {
+pub struct Flagnetes {
     inner: Arc<Inner>,
 }
 
@@ -47,7 +47,7 @@ impl Drop for Inner {
     }
 }
 
-impl Flagenetes {
+impl Flagnetes {
     /// Connect using the pod's service account, or your kubeconfig outside a cluster.
     ///
     /// This never fails, so an app can always start. If the ConfigMap can't be

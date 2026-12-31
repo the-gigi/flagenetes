@@ -5,12 +5,12 @@
 use std::fmt::Debug;
 use std::time::Duration;
 
-use flagenetes::{Flag, Flagenetes};
+use flagnetes::{Flag, Flagnetes};
 
 #[tokio::main]
 async fn main() {
     // In a pod this uses its service account, elsewhere your kubeconfig.
-    let flags = Flagenetes::new("default", "the-flags").await;
+    let flags = Flagnetes::new("default", "the-flags").await;
     loop {
         show("new-scheduler", flags.get_bool("new-scheduler"));
         show("max-workers", flags.get_int("max-workers").with_default(4));

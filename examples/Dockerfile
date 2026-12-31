@@ -1,5 +1,5 @@
 # Packages the watch example. Build it from the root of the repo:
-#   docker build -t flagenetes-watch:local -f examples/Dockerfile .
+#   docker build -t flagnetes-watch:local -f examples/Dockerfile .
 FROM rust:1.95-slim-bookworm AS build
 WORKDIR /src
 COPY . .

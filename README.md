@@ -1,4 +1,4 @@
-# flagenetes
+# flagnetes
 
 Dead simple feature flags for Kubernetes. Flags are bools, ints, floats and strings
 in a ConfigMap, so there's no server or database to run.
@@ -19,13 +19,13 @@ data:
 
 ```toml
 [dependencies]
-flagenetes = { git = "https://github.com/the-gigi/flagenetes", default-features = false }
+flagnetes = { git = "https://github.com/the-gigi/flagnetes", default-features = false }
 ```
 
 ```rust
-use flagenetes::Flagenetes;
+use flagnetes::Flagnetes;
 
-let flags = Flagenetes::new("the-namespace", "the-flags").await;
+let flags = Flagnetes::new("the-namespace", "the-flags").await;
 
 let flag = flags
     .get_bool("new-scheduler")
@@ -78,13 +78,13 @@ same app in a pod and on your machine.
 ## Command line
 
 ```sh
-cargo install --git https://github.com/the-gigi/flagenetes
-export FLAGENETES_NAMESPACE=the-namespace FLAGENETES_CONFIGMAP=the-flags
+cargo install --git https://github.com/the-gigi/flagnetes
+export FLAGNETES_NAMESPACE=the-namespace FLAGNETES_CONFIGMAP=the-flags
 
-flagenetes list                        # or: list --json
-flagenetes get max-workers
-flagenetes set max-workers 16
-flagenetes unset max-workers
+flagnetes list                        # or: list --json
+flagnetes get max-workers
+flagnetes set max-workers 16
+flagnetes unset max-workers
 ```
 
 It uses your current kubeconfig context; `--context`, `--namespace` and `--configmap`
@@ -113,7 +113,7 @@ Apps need `list` and `watch` on the one ConfigMap, and `patch` to set flags. See
 cargo test
 
 # These use your current kubeconfig context, so point it at a test cluster.
-kind create cluster --name flagenetes --wait 120s
+kind create cluster --name flagnetes --wait 120s
 cargo test --test cluster -- --ignored
 ```
 

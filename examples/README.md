@@ -10,27 +10,27 @@ from the root of the repo.
 ## Create a cluster
 
 ```sh
-kind create cluster --name flagenetes --wait 120s
+kind create cluster --name flagnetes --wait 120s
 ```
 
-This also makes `kind-flagenetes` your current kubeconfig context.
+This also makes `kind-flagnetes` your current kubeconfig context.
 
 ## Run it inside the cluster
 
 Build the image, load it into kind and start the pod:
 
 ```sh
-docker build -t flagenetes-watch:local -f examples/Dockerfile .
-kind load docker-image flagenetes-watch:local --name flagenetes
-kubectl apply -f examples/watch.yaml --context kind-flagenetes
-kubectl wait --for=condition=Ready pod/watch --timeout=60s -n default --context kind-flagenetes
+docker build -t flagnetes-watch:local -f examples/Dockerfile .
+kind load docker-image flagnetes-watch:local --name flagnetes
+kubectl apply -f examples/watch.yaml --context kind-flagnetes
+kubectl wait --for=condition=Ready pod/watch --timeout=60s -n default --context kind-flagnetes
 ```
 
 [watch.yaml](watch.yaml) has the ConfigMap, the pod, and a service account that can
 only read that ConfigMap. Follow the pod's logs:
 
 ```sh
-kubectl logs -f watch -n default --context kind-flagenetes
+kubectl logs -f watch -n default --context kind-flagnetes
 ```
 
 ```text
@@ -46,7 +46,7 @@ In a second terminal, run the same code on your machine. It uses your current
 kubeconfig context, so check that first:
 
 ```sh
-kubectl config current-context   # kind-flagenetes
+kubectl config current-context   # kind-flagnetes
 cargo run --example watch
 ```
 
@@ -66,7 +66,7 @@ terminal:
 kubectl patch configmap the-flags \
   --type merge \
   -p '{"data":{"new-scheduler":"true"}}' \
-  -n default --context kind-flagenetes
+  -n default --context kind-flagnetes
 ```
 
 ConfigMap values are always strings, hence the quotes around `"true"`. Both copies
@@ -76,22 +76,22 @@ should switch to this almost at once, with no restart:
 new-scheduler = true from the ConfigMap
 ```
 
-The `flagenetes` command makes the same kind of change, and also catches values of the
+The `flagnetes` command makes the same kind of change, and also catches values of the
 wrong type. Use it to set `sample-rate`:
 
 ```sh
-cargo run -- set sample-rate 0.5 -n default -c the-flags --context kind-flagenetes
+cargo run -- set sample-rate 0.5 -n default -c the-flags --context kind-flagnetes
 ```
 
 The ConfigMap wins over the environment and the default, so both copies now show 0.5.
 Both changes are in the ConfigMap:
 
 ```sh
-kubectl get configmap the-flags -o yaml -n default --context kind-flagenetes
+kubectl get configmap the-flags -o yaml -n default --context kind-flagnetes
 ```
 
 ## Clean up
 
 ```sh
-kind delete cluster --name flagenetes
+kind delete cluster --name flagnetes
 ```

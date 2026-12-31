@@ -51,7 +51,7 @@ spec:
   terminationGracePeriodSeconds: 1
   containers:
     - name: watch
-      image: flagenetes-watch:local
+      image: flagnetes-watch:local
       # The image is loaded into kind, not pulled from a registry.
       imagePullPolicy: Never
       env:

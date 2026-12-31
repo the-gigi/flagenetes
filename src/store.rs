@@ -9,8 +9,8 @@ use crate::{Error, validate_key};
 
 /// Direct, uncached access to the raw flag values in one ConfigMap.
 ///
-/// Apps normally want [`Flagenetes`](crate::Flagenetes). This is for tools that
-/// manage flags, like the `flagenetes` command.
+/// Apps normally want [`Flagnetes`](crate::Flagnetes). This is for tools that
+/// manage flags, like the `flagnetes` command.
 #[derive(Clone)]
 pub struct ConfigMapStore {
     pub(crate) api: Api<ConfigMap>,

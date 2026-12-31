@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use flagenetes::{Error, Flagenetes, Source};
+use flagnetes::{Error, Flagnetes, Source};
 use k8s_openapi::api::core::v1::ConfigMap;
 use kube::api::{DeleteParams, Patch, PatchParams};
 use kube::{Api, Client};
@@ -35,10 +35,10 @@ async fn fresh(name: &str) -> Api<ConfigMap> {
 #[tokio::test]
 #[ignore = "needs a cluster"]
 async fn flags_are_shared_and_follow_changes() {
-    let name = "flagenetes-test-shared";
+    let name = "flagnetes-test-shared";
     let api = fresh(name).await;
-    let alice = Flagenetes::new(NAMESPACE, name).await;
-    let bob = Flagenetes::new(NAMESPACE, name).await;
+    let alice = Flagnetes::new(NAMESPACE, name).await;
+    let bob = Flagnetes::new(NAMESPACE, name).await;
 
     let missing = alice.get_bool("new-scheduler").with_default(false);
     assert_eq!(missing.source, Source::Default);
@@ -54,7 +54,7 @@ async fn flags_are_shared_and_follow_changes() {
     let fallback = fallback.with_default("none");
     assert_eq!(
         (fallback.value.as_str(), fallback.source),
-        ("flagenetes", Source::Env)
+        ("flagnetes", Source::Env)
     );
 
     // The first set creates the ConfigMap and is visible to the writer at once.
@@ -109,9 +109,9 @@ async fn flags_are_shared_and_follow_changes() {
 #[tokio::test]
 #[ignore = "needs a cluster"]
 async fn concurrent_sets_of_different_flags_all_survive() {
-    let name = "flagenetes-test-concurrent";
+    let name = "flagnetes-test-concurrent";
     let api = fresh(name).await;
-    let flags = Flagenetes::new(NAMESPACE, name).await;
+    let flags = Flagnetes::new(NAMESPACE, name).await;
 
     // The ConfigMap doesn't exist, so these also race to create it.
     let sets = (0..20).map(|i| {

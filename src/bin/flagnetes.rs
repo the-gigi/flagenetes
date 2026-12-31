@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use flagenetes::{ConfigMapStore, FlagType, validate_key};
+use flagnetes::{ConfigMapStore, FlagType, validate_key};
 use kube::config::{KubeConfigOptions, Kubeconfig};
 use kube::{Client, Config};
 
@@ -15,7 +15,7 @@ type Failure = Box<dyn std::error::Error>;
 #[command(version)]
 struct Cli {
     /// Namespace [default: the kubeconfig context's namespace]
-    #[arg(short, long, global = true, env = "FLAGENETES_NAMESPACE")]
+    #[arg(short, long, global = true, env = "FLAGNETES_NAMESPACE")]
     namespace: Option<String>,
 
     /// ConfigMap that holds the flags
@@ -23,7 +23,7 @@ struct Cli {
         short,
         long,
         global = true,
-        env = "FLAGENETES_CONFIGMAP",
+        env = "FLAGNETES_CONFIGMAP",
         default_value = "flags"
     )]
     configmap: String,
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn a_negative_value_is_not_an_option() {
-        let cli = Cli::try_parse_from(["flagenetes", "set", "offset", "-5"]).unwrap();
+        let cli = Cli::try_parse_from(["flagnetes", "set", "offset", "-5"]).unwrap();
         assert!(matches!(cli.command, Command::Set { value, .. } if value == "-5"));
     }
 

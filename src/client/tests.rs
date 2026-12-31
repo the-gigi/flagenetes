@@ -61,7 +61,7 @@ async fn an_outage_keeps_the_last_values_and_then_recovers() {
     let up = Arc::new(AtomicBool::new(true));
     let seen = Arc::default();
     let client = fake_api(Arc::clone(&up), Arc::clone(&seen));
-    let flags = Flagenetes::with_client(client, "the-namespace", "the-flags").await;
+    let flags = Flagnetes::with_client(client, "the-namespace", "the-flags").await;
 
     let flag = flags.get_bool("a").with_default(false);
     assert!(flag.value && flag.error.is_none(), "{flag:?}");
@@ -83,7 +83,7 @@ async fn an_outage_keeps_the_last_values_and_then_recovers() {
 async fn starting_during_an_outage_uses_defaults_and_then_recovers() {
     let up = Arc::new(AtomicBool::new(false));
     let client = fake_api(Arc::clone(&up), Arc::default());
-    let flags = Flagenetes::with_client(client, "the-namespace", "the-flags").await;
+    let flags = Flagnetes::with_client(client, "the-namespace", "the-flags").await;
 
     let flag = flags.get_bool("a").with_default(false);
     assert_eq!((flag.value, flag.source), (false, Source::Default));
@@ -96,7 +96,7 @@ async fn starting_during_an_outage_uses_defaults_and_then_recovers() {
 #[tokio::test]
 async fn dropping_the_last_clone_stops_the_watch() {
     let client = fake_api(Arc::new(AtomicBool::new(true)), Arc::default());
-    let flags = Flagenetes::with_client(client, "the-namespace", "the-flags").await;
+    let flags = Flagnetes::with_client(client, "the-namespace", "the-flags").await;
     let watcher = flags.inner.watcher.clone().unwrap();
     let clone = flags.clone();
     drop(flags);

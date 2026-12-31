@@ -1,18 +1,18 @@
 [package]
-name = "flagenetes"
+name = "flagnetes"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Dead simple feature flags stored in a Kubernetes ConfigMap"
 license = "MIT"
-repository = "https://github.com/the-gigi/flagenetes"
+repository = "https://github.com/the-gigi/flagnetes"
 readme = "README.md"
 keywords = ["kubernetes", "feature-flags", "configmap", "configuration"]
 categories = ["config", "command-line-utilities"]
 
 [features]
 default = ["cli"]
-# The `flagenetes` command. Library users can turn this off to skip clap.
+# The `flagnetes` command. Library users can turn this off to skip clap.
 cli = ["dep:clap", "tokio/macros", "tokio/rt-multi-thread"]
 
 [dependencies]
@@ -31,7 +31,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 
 [[bin]]
-name = "flagenetes"
+name = "flagnetes"
 required-features = ["cli"]
 
 [lints.rust]
